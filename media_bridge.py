@@ -100,6 +100,7 @@ class MediaBridge:
         last_heard = {}
         try:
             while True:
+                groups = {}
                 endpoint = None
                 audio = {"volume": None, "muted": False}
                 try:
@@ -113,9 +114,12 @@ class MediaBridge:
                                 ctl = sessions.GetSession(index)
                                 try:
                                     peak = ctl.QueryInterface(IAudioMeterInformation).GetPeakValue()
-                                    if peak > 0.0001:
-                                        proc = AudioSession(ctl.QueryInterface(IAudioSessionControl2)).Process
-                                        if proc:
+                                    app_session = AudioSession(ctl.QueryInterface(IAudioSessionControl2))
+                                    proc = app_session.Process
+                                    if proc:
+                                        name = proc.name().removesuffix(".exe")
+                                        groups.setdefault(name, []).append(app_session.SimpleAudioVolume)
+                                        if peak > 0.0001:
                                             last_heard[proc.name().removesuffix(".exe")] = (time.monotonic(),peak)
                                 except Exception:
                                     continue
@@ -125,12 +129,25 @@ class MediaBridge:
                     pass
                 last_heard = {k:v for k,v in last_heard.items() if time.monotonic()-v[0]<4}
                 audio["apps"] = sorted(last_heard,key=lambda k:(k.lower() in ("fxsound","audiodg"),-last_heard[k][1]))
+                audio["mixer"] = []
+                for name, channels in sorted(groups.items()):
+                    try:
+                        audio["mixer"].append({"name":name, "volume":round(100*channels[0].GetMasterVolume())})
+                    except Exception:
+                        continue
                 self.audio = audio
                 try:
                     action, value, result = self.audio_jobs.get(timeout=0.55)
                 except Empty:
                     continue
                 try:
+                    if action == "app_volume":
+                        name, level = value
+                        channels = groups.get(name, [])
+                        for channel in channels:
+                            channel.SetMasterVolume(level/100, None)
+                        result.set_result(bool(channels))
+                        continue
                     if endpoint is None:
                         raise RuntimeError("No default audio output")
                     if action == "volume":
@@ -233,11 +250,15 @@ def register(app):
         if not isinstance(body,dict):
             return "",400
         action,value = body.get("action"),body.get("value")
-        if action not in ("play","pause","prev","next","seek","volume","mute","shuffle","repeat"):
+        if action not in ("play","pause","prev","next","seek","volume","mute","shuffle","repeat","app_volume"):
             return "",400
-        if action in ("seek","volume") and (type(value) not in (float,int) or not 0<=value<=(100 if action=="volume" else 864000)):
+        if action in ("seek","volume","app_volume") and (type(value) not in (float,int) or not 0<=value<=(100 if action in ("volume","app_volume") else 864000)):
             return "",400
-        if action in ("volume","mute"):
+        if action == "app_volume":
+            if not isinstance(body.get("app"),str):
+                return "",400
+            value = (body["app"], value)
+        if action in ("volume","mute","app_volume"):
             future = Future()
             bridge.audio_jobs.put((action,value,future))
             try:

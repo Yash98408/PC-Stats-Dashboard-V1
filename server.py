@@ -11,7 +11,7 @@ import threading
 import time
 from urllib.request import urlopen
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 import psutil
 
 from collections import deque
@@ -19,6 +19,27 @@ from media_bridge import register
 
 app = Flask(__name__)
 media = register(app)
+from desktop_apps import register_desktop
+from game_capture import register_game, capture
+register_desktop(app)
+register_game(app)
+app.config["DEMO"] = False
+
+@app.before_request
+def demo_isolation():
+    if not app.config["DEMO"]:
+        return None
+    path = request.path
+    if request.method == "POST" or path in ("/pair", "/api/capture-local"):
+        return "", 403
+    if path == "/api/apps":
+        return jsonify(paired=False, items=[])
+    if path == "/api/game":
+        now = int(time.time())
+        trace = [dict(t=t, fps=105+14*math.sin(t*.24), ms=12+3*math.cos(t*.3)) for t in range(now-59,now+1)]
+        return jsonify(status="Simulated capture", process="Demo game", apps={}, fps=trace[-1]["fps"],
+                       low=77, ms=trace[-1]["ms"], history=trace)
+
 history = deque(maxlen=901)
 history_lock = threading.Lock()
 GIB = 1024 ** 3
@@ -281,9 +302,11 @@ if __name__=="__main__":
     parser.add_argument("--port",type=int,default=5000)
     parser.add_argument("--local-only", action="store_true", help="Only accept connections from this PC")
     args=parser.parse_args()
+    app.config["DEMO"] = args.mock
     if args.mock:
         latest=mock_sample()
     if not args.mock:
+        threading.Thread(target=capture,daemon=True).start()
         threading.Thread(target=media.worker,daemon=True).start()
     threading.Thread(target=collect,args=(args.mock,),daemon=True).start()
     address = "127.0.0.1" if args.local_only else (attempt(lan_ip) or HOST)

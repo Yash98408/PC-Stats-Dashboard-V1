@@ -1,12 +1,26 @@
-# PC Stats Dashboard
+# PC Stats Dashboard V1
 
-Turn a tablet into a live second screen for a Windows PC. A small Flask server collects hardware readings on the PC; the tablet displays them over Wi-Fi. The interface uses local HTML, CSS, JavaScript and canvas, with no frontend build step or external asset requests.
+Turn an old iPad into a desk display for a Windows PC. A local Python server collects readings once a second. Open the dashboard in Safari over Wi-Fi to watch your hardware, inspect frame times, control music, or launch a Desktop shortcut.
 
-![Dashboard overview with simulated processor, graphics, memory, network and cooling readings](docs/images/dashboard.png)
+![Home page showing teal CPU and violet GPU gauges above power, memory and network readings](docs/images/home.png)
 
-## Quick start on Windows
+Both screenshots show the actual interface running in **demo mode**. Live mode discovers the host computer and its hardware automatically.
 
-Install **64-bit Python 3.14** with the Windows Python launcher. Download and extract the repository, or clone it. Open PowerShell in the folder containing `server.py` and run:
+## The five pages
+
+| Page | What you can do |
+| --- | --- |
+| **Home** | Read CPU and GPU utilization, temperature and watts at a glance. Below them are combined CPU + GPU power, RAM usage and upload/download speeds. Gauges ease between samples; dots on the history line mark measured values. |
+| **Music** | See Windows media-session artwork and track information, play or pause, seek forward or backward, and adjust master or individual app volume. Browser music sessions take priority when a game starts. Available transport controls depend on the player. |
+| **Gaming** | Select a process and inspect current FPS, 1% low and latest frame time. Compare FPS with peak frame-time history over 15, 30 or 60 seconds, or freeze the graphs to inspect a hitch. |
+| **Apps** | Search the PC's Desktop items, see their Windows icons and launch them on the PC from a paired tablet. |
+| **PC Stats** | Filter CPU, graphics, memory, storage, network, fan, logical processor, motherboard and system readings by category. |
+
+![Gaming page showing simulated FPS and frame-time histories, process selection and graph controls](docs/images/gaming.png)
+
+## First run on Windows 11
+
+Install **64-bit Python 3.14** with the Windows Python launcher. Extract the repository, open PowerShell in the folder containing `server.py`, and run:
 
 ~~~powershell
 py -3.14 -m venv .venv
@@ -14,58 +28,38 @@ py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe server.py --mock --local-only
 ~~~
 
-Open **http://127.0.0.1:5000** on the PC. Mock mode uses fictional hardware names and animated sample readings. The pictures in this README were captured in this mode. Press **Ctrl+C** in the terminal to stop the preview.
+Open **http://127.0.0.1:5000** on the PC. Demo mode provides simulated telemetry and frame data. It keeps the real Desktop inventory private and disables launch, playback and volume commands. Press **Ctrl+C** to stop.
 
-## Monitor your own PC
+For live data, double-click **Start Dashboard.bat** or run:
 
 ~~~powershell
 .\.venv\Scripts\python.exe server.py
 ~~~
 
-After first-time setup, you can also double-click **Start Dashboard.bat**. Keep its window open. At startup the server prints the dashboard address for the current PC. Open that address on a tablet connected to the same trusted home network. In iPad Safari, choose **Share → Add to Home Screen** for a standalone view.
+Keep the terminal open. On your iPad, join the same home network and open the LAN address printed at startup. In Safari, use **Share → Add to Home Screen** for a standalone view. The frontend uses local assets and requires no build step.
 
-The server detects the host CPU, graphics adapter, installed memory, configured RAM speed, mounted drives and network counters at runtime. CPU/GPU temperatures, clocks, power and fan readings depend on what the drivers expose. NVIDIA readings use NVML; the optional hardware monitor below supplies additional sensors and supported AMD GPU readings. The dashboard displays one graphics adapter. Unsupported values appear as `--`.
+## Enable the features you need
 
-| Option | Use |
-| --- | --- |
-| `--mock` | Explore the dashboard with simulated telemetry. |
-| `--local-only` | Limit access to the machine running the server. |
-| `--port 5050` | Choose another port if the default is occupied. |
+**Hardware sensors.** Basic CPU, RAM, drive and network readings work through psutil. NVIDIA GPU metrics use NVML. For supported CPU temperatures, package power, fan RPM and additional GPU or board readings, run LibreHardwareMonitor as administrator, enable **Options → Remote Web Server → Run** on port **8085**, and confirm that **http://127.0.0.1:8085/data.json** opens on the PC. Keep it running. Missing sensors display `--`. System power is an estimate from CPU and GPU readings; a wall meter also measures the rest of the system. [LibreHardwareMonitor releases](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases)
 
-## Enable temperature, fan and power sensors
+**FPS capture.** Download the **2.6.0 x64 console executable**, create a directory named `tools` next to `server.py`, and save the executable there as `PresentMon.exe`. With the dashboard running on port **5000**, double-click **Start FPS Capture.bat** and accept the Windows elevation prompt for PresentMon. The launcher checks the pinned release checksum. Start a game, open **Gaming**, and select its process if needed. Each capture lasts up to four hours. Run the launcher again after a dashboard restart. The 1% low uses the mean duration of the slowest 1% of presented frames in the available 60-second window. [PresentMon 2.6.0 release](https://github.com/GameTechDev/PresentMon/releases/tag/v2.6.0)
 
-1. Get [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases) and extract the release on the monitored PC.
-2. Start it as administrator. Enable **Options → Remote Web Server → Run** and set its port to **8085**. Use a loopback address if the installed build offers one.
-3. Open **http://127.0.0.1:8085/data.json** on the PC and confirm sensor data appears. Leave LibreHardwareMonitor running. Only the dashboard port needs to be reachable from the tablet.
+**Music and app volume.** Start the dashboard as the Windows user playing the audio. An app appears in the mixer after Windows opens an audio session for it. Master volume affects the default output; an app slider changes that app's sessions. For YouTube playlist navigation in Chrome, enable Developer mode at `chrome://extensions`, choose **Load unpacked**, select `youtube-track-controls`, and reload the YouTube or YouTube Music tab. Previous/next follow the controls offered by the queue.
 
-## Using the dashboard
+**Desktop pairing.** On the PC, open **http://127.0.0.1:5000/pair**. Enter the displayed code on the tablet's **Apps** page, then tap an icon. Programs and files open on the PC. Restarting the dashboard generates a new pairing code.
 
-Tap a panel heading or its expand icon to see more detail. Use **Back to dashboard** or **Esc** to return. The main history graph stores up to 15 minutes of readings in memory. Select a time range and touch or drag across an expanded chart to inspect samples. The cooling view lets you isolate a fan. History builds while the server runs.
+## Network access and troubleshooting
 
-![Expanded system activity view with CPU and GPU traces from mock mode](docs/images/activity.png)
-
-**PC music controls.** Run live mode as the Windows user playing the audio. The player uses Windows media sessions for song information, transport controls and available artwork. Browser music sessions take priority over game audio. For apps exposing only audio output, the dashboard can show an app name. Volume and mute control the PC's default output. The available track controls depend on the source app and queue.
-
-**Optional YouTube track controls.** To expose available YouTube and YouTube Music navigation controls to Windows in Chrome, open `chrome://extensions`, enable Developer mode, click **Load unpacked**, and select the included `youtube-track-controls` directory. Reload the music tab and play a playlist or queue. This extension is optional for general monitoring.
-
-## Connection and privacy
-
-The default live server listens on all interfaces and has no login. Use it on a trusted private LAN. Devices that can reach it can see live system and media information and can issue supported playback commands. Keep the dashboard off public networks and avoid port forwarding. GitHub hosts the source and preview images; each user runs the server on their own PC.
-
-If Windows Firewall blocks tablet access, use this command in an administrator PowerShell window on a trusted **Private** network. Substitute your chosen port if necessary.
+- **Use a trusted private LAN.** Live mode exposes hardware readings, media information and Desktop item names to devices that can reach the server. Desktop launches require pairing from a remote device; media controls are accessible on the LAN. Avoid public Wi-Fi exposure and router port forwarding. For PC-only use, pass `--local-only`.
+- **Tablet cannot connect.** Test the page on the PC first. Check the active adapter's IPv4 address with `ipconfig` if a VPN changes the printed address. On a trusted Private network, an administrator can allow the dashboard port with the command below. The iPad only needs the dashboard port.
+- **Gaming shows dashes.** Confirm PresentMon started successfully, the chosen process is presenting frames, and the dashboard has not restarted since capture began.
+- **Music controls are dimmed.** The current app may expose audio output without publishing song metadata, seeking, or playlist controls. Test a playing track in the same Windows user session.
+- **Using another dashboard port.** Pass `--port 5050` or another free port. Update the port in the firewall rule and pairing URL. The bundled FPS helper uses port 5000 by default.
 
 ~~~powershell
 New-NetFirewallRule -DisplayName "PC Stats Dashboard" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 5000 -Profile Private -RemoteAddress LocalSubnet
 ~~~
 
-If the printed address belongs to a VPN or virtual adapter, run `ipconfig` and use the IPv4 address of the Wi-Fi or Ethernet adapter connected to the tablet's network. Check the page locally first, and check that guest Wi-Fi isolation is disabled if the tablet still cannot connect.
+## Customizing the interface
 
-## Source layout
-
-- `server.py` collects readings, serves the interface, and provides the stats and history endpoints.
-- `media_bridge.py` connects the player to Windows audio and media sessions.
-- `static/` contains the dashboard code and bundled panel artwork.
-- `youtube-track-controls/` contains the optional Chrome extension.
-- `docs/images/` contains mock-mode screenshots suitable for sharing.
-
-Dependencies need internet access during installation. The dashboard itself runs locally.
+The five-page layout is in `static/index.html`. Edit `static/console.css` for typography, spacing and colors, `static/console.js` for gauges, animated graphs and navigation, and `static/player.js` for media controls. GitHub displays this README and its screenshots; the Windows PC runs the live dashboard.
